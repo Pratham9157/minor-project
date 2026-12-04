@@ -1,0 +1,23 @@
+# local runtime data (database, uploads, secrets, credentials)
+backend/data/
+*.db
+.env
+# local caches / big intermediate data
+data_local/
+experiments/results/**/raw/
+experiments/results/**/*.npz
+kaggle/kernels/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# personal working notes (kept local)
+PROJECT_NOTES.md
+
+# internal project documentation and run logs (kept local, not published)
+docs/reports/
+docs/DECISIONS.md
+docs/EXPERIMENTS.md
+experiments/
+notebooks/executed/
+notebooks/outputs/

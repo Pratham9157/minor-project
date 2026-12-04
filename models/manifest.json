@@ -1,0 +1,57 @@
+{
+ "models": [
+  {
+   "name": "Diabetic neuropathy gait pattern (DFN-DS)",
+   "task": "dfn_vs_dm",
+   "positive_class": "diabetic foot neuropathy",
+   "trained_on": "DFN-DS, 135 diabetics, SCUT insole (virtual-insole bridge)",
+   "risk_relevant": true,
+   "file": "insole_dfnds_logreg_bridge.json",
+   "input": "virtual_insole_bridge",
+   "cv_auroc": 0.444,
+   "model_type": "logistic regression",
+   "enabled": false,
+   "disabled_reason": "modality shift plate vs insole (EXPERIMENTS E-006, DECISIONS D-013)"
+  },
+  {
+   "name": "Parkinsonian gait pattern (PhysioNet gaitpdb)",
+   "task": "parkinson_vs_control",
+   "positive_class": "Parkinson's disease",
+   "trained_on": "PhysioNet gaitpdb, 93 PD / 73 controls, Ultraflex insole (virtual-insole bridge)",
+   "risk_relevant": false,
+   "file": "insole_gaitpdb_logreg_bridge.json",
+   "input": "virtual_insole_bridge",
+   "cv_auroc": 0.858,
+   "model_type": "logistic regression",
+   "enabled": false,
+   "disabled_reason": "modality shift plate vs insole (EXPERIMENTS E-006, DECISIONS D-013)"
+  },
+  {
+   "name": "Fall-risk gait pattern (PlantPre)",
+   "task": "fall_risk",
+   "positive_class": "high fall risk (elderly)",
+   "trained_on": "PlantPre, 49 elderly, SCUT insole (virtual-insole bridge)",
+   "risk_relevant": false,
+   "file": "insole_plantpre_logreg_bridge.json",
+   "input": "virtual_insole_bridge",
+   "cv_auroc": 0.729,
+   "model_type": "logistic regression",
+   "enabled": false,
+   "disabled_reason": "modality shift plate vs insole (EXPERIMENTS E-006, DECISIONS D-013)"
+  },
+  {
+   "name": "Hallux-valgus forefoot pattern (logistic regression)",
+   "task": "hallux_valgus_vs_healthy",
+   "positive_class": "hallux valgus",
+   "trained_on": "CAD WALK, 55 healthy + HV patients, footscan plate",
+   "risk_relevant": true,
+   "file": "plate_hv_logreg_relative.json",
+   "input": "plate_relative_features",
+   "cv_auroc": 0.995,
+   "model_type": "logistic regression",
+   "enabled": false,
+   "disabled_reason": "cohort/acquisition confound: scores affected and unaffected feet of the same patient equally (AUROC 0.48, EXPERIMENTS E-007, DECISIONS D-022)"
+  }
+ ],
+ "normative": "normative_cadwalk.json"
+}
