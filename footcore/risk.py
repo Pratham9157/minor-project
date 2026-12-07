@@ -146,8 +146,8 @@ def descriptive_markers(flat: dict, nf: dict) -> list[str]:
     for key, what in (("hallux__area_pct", "hallux contact area"), ("hallux__impulse_pct", "hallux share of load")):
         pos = _percentile_of(flat.get(key), nf.get(key))
         if pos == "below 2.5th":
-            notes.append(f"Reduced {what} ({flat[key]:.1f}%, below the healthy 2.5th percentile). In hallux valgus "
-                         "patients this tracked the hallux valgus angle; consider a clinical check of the big toe. "
+            notes.append(f"Reduced {what} ({flat[key]:.1f}%, below the healthy 2.5th percentile). In people with hallux "
+                         "valgus this tracked the hallux valgus angle; consider a clinical check of the big toe. "
                          "This is a marker, not a diagnosis.")
             break
     return notes

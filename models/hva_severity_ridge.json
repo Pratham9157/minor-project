@@ -1,0 +1,49 @@
+{
+ "format": "footcore-ridge-v1",
+ "features": [
+  "hallux__area_pct"
+ ],
+ "impute": [
+  8.845688343048096
+ ],
+ "mean": [
+  8.475061968394689
+ ],
+ "scale": [
+  2.177392047446707
+ ],
+ "coef": [
+  -7.342984931456598
+ ],
+ "intercept": 27.381428571428568,
+ "alpha": 1.2742749857031335,
+ "target": "radiographic hallux valgus angle (deg)",
+ "train_range": {
+  "hallux__area_pct": [
+   2.088353395462036,
+   11.775700569152832
+  ],
+  "hva_deg": [
+   3.0,
+   58.0
+  ]
+ },
+ "severe_cutoff_deg": 30.0,
+ "screen_cutoff_pred_deg": 31.0,
+ "cv": {
+  "scheme": "leave-one-person-out, per foot (median of trials)",
+  "n_feet": 70,
+  "n_people": 48,
+  "mae_deg": 7.24,
+  "baseline_mae_deg": 9.83,
+  "spearman_rho": 0.558,
+  "auroc_hva_ge_30": 0.768,
+  "screen_sensitivity": 0.586,
+  "screen_specificity": 0.878
+ },
+ "healthy_check": {
+  "n_trials": 2640,
+  "median_pred_deg": 17.8,
+  "share_flagged": 0.014
+ }
+}

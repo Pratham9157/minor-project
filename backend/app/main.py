@@ -20,7 +20,7 @@ from .security import hash_password
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("fa")
 
-app = FastAPI(title="Foot Analysis API", version="0.1.0",
+app = FastAPI(title="PlantarView API", version="0.1.0",
               description="Plantar-pressure based DFU risk analysis and custom insole suggestion (research prototype).")
 app.include_router(api)
 

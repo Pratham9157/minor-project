@@ -17,6 +17,7 @@ import numpy as np
 
 from . import __version__
 from .config import AcquisitionConfig, PipelineConfig
+from .conditions import analyse_conditions, load_json
 from .features import extract
 from .insole import suggest
 from .insole_gait import LAYOUTS, plate_bridge_features
@@ -43,6 +44,7 @@ class ModelRegistry:
         self.dir = model_dir
         self.items, self._cache = [], {}
         self.normative = None
+        self.hva_model = self.zmap = None
         if model_dir and os.path.exists(os.path.join(model_dir, "manifest.json")):
             with open(os.path.join(model_dir, "manifest.json"), encoding="utf-8") as f:
                 man = json.load(f)
@@ -51,6 +53,13 @@ class ModelRegistry:
             if nfile and os.path.exists(os.path.join(model_dir, nfile)):
                 with open(os.path.join(model_dir, nfile), encoding="utf-8") as f:
                     self.normative = json.load(f)
+            lay = man.get("layers", {})
+            hv, zm = lay.get("hallux_valgus_severity", {}), lay.get("healthy_pixel_reference", {})
+            # same use rule as the classifiers: enabled and cross-validated AUROC >= MIN_MODEL_AUROC
+            if hv.get("enabled") and (hv.get("cv_auroc") or 0) >= MIN_MODEL_AUROC:
+                self.hva_model = load_json(model_dir, hv["file"])
+            if zm.get("enabled"):
+                self.zmap = load_json(model_dir, zm["file"])
 
     def _load(self, item):
         if item["file"] not in self._cache:
@@ -108,16 +117,18 @@ def _fig_to_b64(fig) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def figures(step: ProcessedStep, spec: dict) -> dict:
+def figures(step: ProcessedStep, spec: dict, zmap=None) -> dict:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.patches import Ellipse, Rectangle
     masks, _ = region_masks(step.peak, step.mask)
     lab = label_map(masks)
     L, W = step.peak.shape
     ext = [0, step.foot_width_mm, 0, step.foot_length_mm]
     out = {}
-    fig, ax = plt.subplots(1, 3, figsize=(12, 5.6), constrained_layout=True)
+    n = 4 if zmap is not None else 3
+    fig, ax = plt.subplots(1, n, figsize=(4 * n, 5.6), constrained_layout=True)
     im = ax[0].imshow(np.where(step.mask, step.peak, np.nan), origin="lower", cmap="jet", extent=ext, aspect="equal")
     ax[0].set_title("Peak pressure (kPa)"); fig.colorbar(im, ax=ax[0], fraction=0.046)
     edges = np.zeros_like(lab, bool)
@@ -128,17 +139,35 @@ def figures(step: ProcessedStep, spec: dict) -> dict:
     ax[1].set_title("Pressure-time integral (kPa·s)"); fig.colorbar(im, ax=ax[1], fraction=0.046)
     cu, cv = step.cop_uv[:, 0], step.cop_uv[:, 1]
     ax[1].plot(cv * step.foot_width_mm, cu * step.foot_length_mm, "c.-", ms=2, lw=1, label="COP")
-    hm = np.array(spec["insole"]["hardness_map_shore_a"]["grid"], float)
+    k = 2
+    if zmap is not None:
+        zm = np.array(zmap, float)
+        im = ax[2].imshow(zm, origin="lower", cmap="RdBu_r", extent=ext, aspect="equal", vmin=-5, vmax=5)
+        ax[2].set_title("Load vs healthy feet (z)"); fig.colorbar(im, ax=ax[2], fraction=0.046)
+        k = 3
+    ins = spec["insole"]
+    hm = np.array(ins["hardness_map_shore_a"]["grid"], float)
     cm = step.mask.reshape(hm.shape[0], L // hm.shape[0], hm.shape[1], W // hm.shape[1]).mean((1, 3))
     hm[cm < 0.15] = np.nan
-    im = ax[2].imshow(hm, origin="lower", cmap="viridis_r", extent=ext, aspect="equal", vmin=10, vmax=55)
-    poly = np.array(spec["insole"]["outline_polygon_mm"]) if spec["insole"]["outline_polygon_mm"] else None
+    im = ax[k].imshow(hm, origin="lower", cmap="viridis_r", extent=ext, aspect="equal", vmin=10, vmax=55)
+    poly = np.array(ins["outline_polygon_mm"]) if ins["outline_polygon_mm"] else None
     if poly is not None and len(poly):
-        ax[2].plot(np.r_[poly[:, 1], poly[0, 1]], np.r_[poly[:, 0], poly[0, 0]], "k-", lw=1)
-    for e in spec["insole"]["offloading_elements"]:
-        if e.get("center_mm"):
-            ax[2].plot(e["center_mm"][1], e["center_mm"][0], "rx")
-    ax[2].set_title("Insole hardness (Shore A)"); fig.colorbar(im, ax=ax[2], fraction=0.046)
+        ax[k].plot(np.r_[poly[:, 1], poly[0, 1]], np.r_[poly[:, 0], poly[0, 0]], "k-", lw=1)
+    for e in ins["offloading_elements"]:
+        (x, y), (sx, sy) = e["center_mm"], e["size_mm"]
+        ax[k].add_patch(Ellipse((y, x), sy, sx, fill=False, ec="red", lw=1.4))
+        ax[k].text(y, x, e["id"], color="red", fontsize=8, ha="center", va="center")
+    met = ins.get("metatarsal_support") or {}
+    if met.get("type") not in (None, "none"):
+        (x, y), (sx, sy) = met["center_mm"], met["size_mm"]
+        patch = (Rectangle((y - sy / 2, x - sx / 2), sy, sx, fill=False, ec="white", lw=1.4, ls="--")
+                 if met["type"] == "transmetatarsal_bar" else Ellipse((y, x), sy, sx, fill=False, ec="white", lw=1.4, ls="--"))
+        ax[k].add_patch(patch)
+        pts = [p for p in met["metatarsal_head_line_mm"].values() if p]
+        if pts:
+            pts = sorted(pts, key=lambda p: p[1])
+            ax[k].plot([p[1] for p in pts], [p[0] for p in pts], "w:", lw=1)
+    ax[k].set_title("Insole hardness (Shore A)"); fig.colorbar(im, ax=ax[k], fraction=0.046)
     for a in ax:
         a.set_xlabel("medial → lateral (mm)")
     ax[0].set_ylabel("heel → toe (mm)")
@@ -234,7 +263,10 @@ def analyze_session(feet: list[FootInput], clinical: dict | None = None, acq: Ac
             ev["calibration_note"] = ("Device physics (pitch, frame rate, units) are assumed, not confirmed; absolute "
                                       "pressure thresholds are not applied and absolute values are indicative only.")
         models = reg.predict(step, flat)
-        spec = suggest(step, structured, ev, flat, reg.normative, models)
+        masks, _ = region_masks(step.peak, step.mask)
+        cond = analyse_conditions(step, structured, flat, ev, reg.normative, reg.hva_model, reg.zmap, masks)
+        zmap = cond["anomalies"].pop("zmap", None)
+        spec = suggest(step, structured, ev, flat, reg.normative, models, cond)
         warnings = [v for k, v in step.qc.items() if k.startswith("warning_")]
         results[key] = {
             "file": fi.filename, "side": side, "side_from_geometry": step.side_geometry,
@@ -243,9 +275,9 @@ def analyze_session(feet: list[FootInput], clinical: dict | None = None, acq: Ac
             "geometry": {"foot_length_mm": step.foot_length_mm, "foot_width_mm": step.foot_width_mm,
                          "forefoot_width_mm": step.forefoot_width_mm, "heel_width_mm": step.heel_width_mm,
                          "placement_angle_deg": step.angle_deg},
-            "features": structured, "evidence": ev, "models": models, "insole_spec": spec,
+            "features": structured, "evidence": ev, "models": models, "conditions": cond, "insole_spec": spec,
             "trials": _trial_summary(trials, best) if len(trials) > 1 else None,
-            "figures": figures(step, spec) if with_figures else {},
+            "figures": figures(step, spec, zmap) if with_figures else {},
         }
         arrays[key] = {"peak": step.peak, "pti": step.pti, "contact": step.contact, "mask": step.mask,
                        "video": step.video.astype(np.float16), "cop_uv": step.cop_uv, "force_N": step.force_N}

@@ -151,3 +151,70 @@ def test_asymmetry_ignores_low_pressure_regions():
     assert not out["midfoot_medial"]["flag"]          # not a load-bearing ulcer site
     assert not out["hallux"]["flag"]                  # both feet below 200 kPa
     assert not out["mth23"]["flag"]
+
+
+# ----------------------------------------------------------------------------- analysis layers + insole spec v2
+
+REQUIRED_MET = ("type", "center_mm", "height_mm", "material", "shore_a",
+                "distal_edge_offset_proximal_to_metatarsal_head_mm", "apex_offset_proximal_to_metatarsal_head_mm")
+REQUIRED_EL = ("center_mm", "region", "regions_addressed", "cutout_depth_mm", "padding_thickness_mm",
+               "padding_max_shore_a", "shape")
+
+
+def _layers(st, flat, s, ev):
+    from footcore.analyze import ModelRegistry
+    from footcore.conditions import analyse_conditions
+    from footcore.regions import region_masks
+    reg = ModelRegistry(str(ROOT / "models"))
+    masks, _ = region_masks(st.peak, st.mask)
+    return reg, analyse_conditions(st, s, flat, ev, reg.normative, reg.hva_model, reg.zmap, masks)
+
+
+def test_layers_and_full_insole_spec(base):
+    st, _, flat = base
+    _, s = extract(st)
+    ev = pressure_evidence(s, flat, None, calibrated=False)
+    reg, cond = _layers(st, flat, s, ev)
+    assert reg.hva_model is not None and reg.zmap is not None, "layer models must be installed and enabled"
+    hv = cond["hallux_valgus"]
+    assert hv["available"] and 0 < hv["estimate_deg"] < 60 and hv["plus_minus_deg"] > 0
+    assert cond["anomalies"]["available"] and {r["layer"] for r in cond["summary"]} >= {"Arch type", "Heel overload"}
+    spec = suggest(st, s, ev, flat, reg.normative, [], {k: v for k, v in cond.items()})
+    ins = spec["insole"]
+    for k in ("length_mm", "outline_polygon_mm", "layers", "arch_support", "metatarsal_support",
+              "offloading_elements", "hardness_map_shore_a"):
+        assert k in ins
+    assert abs(sum(l["thickness_mm"] for l in ins["layers"]) - ins["total_thickness_mm"]) < 1e-6
+    for l in ins["layers"]:
+        assert l["shore_a_range"][0] <= l["shore_a"] <= l["shore_a_range"][1]
+    ar = ins["arch_support"]
+    assert ar["added_height_mm"][0] <= ar["cad_starting_value_mm"] <= ar["added_height_mm"][1] and len(ar["apex_mm"]) == 2
+    for k in REQUIRED_MET:
+        assert k in ins["metatarsal_support"]
+    for e in ins["offloading_elements"]:
+        for k in REQUIRED_EL:
+            assert k in e
+        assert e["cutout_depth_mm"] <= 5.0 and e["padding_max_shore_a"] <= 20
+    json.dumps(spec)
+
+
+def test_metatarsal_support_sits_behind_the_heads(base):
+    """Hastings et al. 2007: the pad must never reach the metatarsal-head line (forced with a transfer pattern)."""
+    st, _, flat = base
+    _, s = extract(st)
+    ev = pressure_evidence(s, flat, None, calibrated=False)
+    _, cond = _layers(st, flat, s, ev)
+    cond["transfer"] = {"present": True}
+    met = suggest(st, s, ev, flat, None, [], cond)["insole"]["metatarsal_support"]
+    assert met["type"] in ("metatarsal_pad_or_dome", "transmetatarsal_bar")
+    head_x = met["center_mm"][0] + met["size_mm"][0] / 2 + met["distal_edge_offset_proximal_to_metatarsal_head_mm"]
+    line_x = [p[0] for p in met["metatarsal_head_line_mm"].values() if p]
+    assert min(line_x) - 1 <= head_x <= max(line_x) + 1
+    assert 6.0 <= met["apex_offset_proximal_to_metatarsal_head_mm"] <= 10.6
+
+
+def test_zmap_false_flag_rate_is_calibrated():
+    z = json.load(open(ROOT / "models" / "plantar_zmap.json"))
+    assert z["calibration"]["healthy_trials_flagged"] <= 0.08
+    from footcore.insole import shore_a_to_young_mpa
+    assert 1.5 < shore_a_to_young_mpa(40) < 1.9          # Gent 1958: Shore A 40 ~ 1.7 MPa

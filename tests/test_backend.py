@@ -90,6 +90,8 @@ def test_assessment_flow(users):
     assert spec["insole"]["outline_polygon_mm"] and spec["insole"]["length_mm"] > foot["geometry"]["foot_length_mm"]
     html = client.get(f"/api/assessments/{aid}/report.html", headers=t)
     assert html.status_code == 200 and "Overall DFU risk" in html.text
+    assert "Analysis layers" in html.text and "Metatarsal support" in html.text
+    assert foot["conditions"]["summary"] and spec["insole"]["layers"]
     assert client.post(f"/api/assessments/{aid}/review", json={"comment": "ok"}, headers=t).status_code == 403
     assert client.post(f"/api/assessments/{aid}/review", json={"comment": "ok"}, headers=c).status_code == 200
 

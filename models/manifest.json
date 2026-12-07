@@ -11,7 +11,7 @@
    "cv_auroc": 0.444,
    "model_type": "logistic regression",
    "enabled": false,
-   "disabled_reason": "modality shift plate vs insole (EXPERIMENTS E-006, DECISIONS D-013)"
+   "disabled_reason": "trained on insole data; plate recordings differ too much from insole data"
   },
   {
    "name": "Parkinsonian gait pattern (PhysioNet gaitpdb)",
@@ -24,7 +24,7 @@
    "cv_auroc": 0.858,
    "model_type": "logistic regression",
    "enabled": false,
-   "disabled_reason": "modality shift plate vs insole (EXPERIMENTS E-006, DECISIONS D-013)"
+   "disabled_reason": "trained on insole data; plate recordings differ too much from insole data"
   },
   {
    "name": "Fall-risk gait pattern (PlantPre)",
@@ -37,21 +37,42 @@
    "cv_auroc": 0.729,
    "model_type": "logistic regression",
    "enabled": false,
-   "disabled_reason": "modality shift plate vs insole (EXPERIMENTS E-006, DECISIONS D-013)"
+   "disabled_reason": "trained on insole data; plate recordings differ too much from insole data"
   },
   {
    "name": "Hallux-valgus forefoot pattern (logistic regression)",
    "task": "hallux_valgus_vs_healthy",
    "positive_class": "hallux valgus",
-   "trained_on": "CAD WALK, 55 healthy + HV patients, footscan plate",
+   "trained_on": "CAD WALK, 55 healthy adults + 50 adults with hallux valgus, footscan plate",
    "risk_relevant": true,
    "file": "plate_hv_logreg_relative.json",
    "input": "plate_relative_features",
    "cv_auroc": 0.995,
    "model_type": "logistic regression",
    "enabled": false,
-   "disabled_reason": "cohort/acquisition confound: scores affected and unaffected feet of the same patient equally (AUROC 0.48, EXPERIMENTS E-007, DECISIONS D-022)"
+   "disabled_reason": "learned the difference between the two datasets: scores the affected and unaffected foot of the same person equally (AUROC 0.48)"
   }
  ],
- "normative": "normative_cadwalk.json"
+ "normative": "normative_cadwalk.json",
+ "layers": {
+  "hallux_valgus_severity": {
+   "name": "Hallux valgus angle estimate (ridge regression, 1 feature)",
+   "file": "hva_severity_ridge.json",
+   "trained_on": "CAD WALK hallux valgus cohort with radiographs, 70 feet of 48 people, footscan plate",
+   "input": "plate_relative_features",
+   "cv_auroc": 0.768,
+   "cv_mae_deg": 7.24,
+   "enabled": true,
+   "risk_relevant": false,
+   "note": "trained and tested only inside one cohort and one device, so it cannot learn a dataset difference; screening hint only"
+  },
+  "healthy_pixel_reference": {
+   "name": "Pixel-wise comparison with healthy maps (cluster-mass inference)",
+   "file": "plantar_zmap.json",
+   "trained_on": "CAD WALK healthy controls (55 people, 2640 stances)",
+   "healthy_false_flag_rate": 0.056,
+   "enabled": true,
+   "risk_relevant": false
+  }
+ }
 }

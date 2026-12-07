@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FootScan Analysis</title>
+  <meta name="theme-color" content="#0e1b2e">
+  <title>PlantarView</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header id="topbar" hidden>
-    <div class="brand">FootScan&nbsp;Analysis</div>
-    <nav>
-      <a href="#/patients">Patients</a>
-      <a href="#/admin/users" data-perm="user:admin">Users</a>
-      <a href="#/admin/audit" data-perm="user:admin">Audit log</a>
-      <a href="#/system">System</a>
+    <a class="brand" href="#/people"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>PlantarView</a>
+    <nav aria-label="Main">
+      <a href="#/people" data-nav="people">People</a>
+      <a href="#/admin/users" data-nav="users" data-perm="user:admin">Users</a>
+      <a href="#/admin/audit" data-nav="audit" data-perm="user:admin">Audit log</a>
+      <a href="#/system" data-nav="system">System</a>
     </nav>
-    <div class="who"><span id="who"></span> <button id="logout" class="link">Sign out</button></div>
+    <div class="who"><span class="avatar" id="avatar" aria-hidden="true"></span><span id="who"></span><button id="logout" class="link">Sign out</button></div>
   </header>
   <main id="app"></main>
-  <div id="toast" hidden></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
   <script src="/static/app.js"></script>
 </body>
 </html>
