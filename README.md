@@ -5,9 +5,10 @@ Plantar pressure recording → diabetic foot ulcer (DFU) risk report → custom 
 You upload a barefoot pressure recording of each foot (from the OHM 3000 pressure plate, exported to Excel). The app finds the foot, splits it into 9 regions, measures how pressure is spread, compares it with healthy feet and with the IWGDF 2023 clinical guideline, and produces:
 
 - a **risk report** (Low / Moderate / High, with the reason for every point), viewable in the browser and printable;
-- an **insole spec** (JSON, in millimetres) for designing the insole in CAD.
+- six **analysis layers** that look for signs of specific foot conditions (arch type, rolling pattern, hallux valgus angle, forefoot transfer, heel overload, areas unlike healthy feet);
+- an **insole spec** (JSON, in millimetres) for designing the insole in CAD: outline, layers with thickness and Shore A hardness, arch support, metatarsal pad or bar, offloading cut-outs and a hardness map.
 
-It also runs a web app with logins, roles, patient records and an audit log.
+It runs as a web app (**PlantarView**) with logins, roles, records of the people assessed and an audit log.
 
 > **Research prototype, not a medical device.** Every output is decision support for a qualified clinician.
 
@@ -56,16 +57,16 @@ All local data (database, uploads, reports) lives in `backend/data/`. Delete tha
 
 ## 4. Analyse a recording
 
-1. **Patients → New patient.** Enter the details and tick the clinical history boxes (diabetes, loss of sensation, artery disease, deformity, past ulcer, amputation, kidney failure). These decide the IWGDF risk category.
-2. Open the patient and **upload** one or more recordings for the left and/or right foot.
-3. Click **Upload & analyse**. The report appears after about 20 seconds per foot.
-4. On the report page: **Printable report** (save as PDF from the browser) and **Download insole spec** per foot.
+1. **People → New person.** Enter the details and tick the clinical history boxes (diabetes, loss of sensation, artery disease, deformity, past ulcer, amputation, kidney failure). These decide the IWGDF risk category.
+2. Open the person and **upload** one or more recordings for the left and/or right foot.
+3. Click **Upload and analyse**. The report usually appears within 10–15 seconds for both feet.
+4. On the report page: the risk level with its reasons, the maps, the **analysis layers** table and the **suggested insole** for each foot. Use **Printable report** (save as PDF from the browser) and **Download insole spec (JSON)** per foot.
 
 **Users and roles** (admin → Users):
 
 | Role | Can do |
 |---|---|
-| technician | Add patients, upload recordings, view reports |
+| technician | Add people, upload recordings, view reports |
 | clinician | Everything a technician can, plus review/sign-off and deleting |
 | admin | Everything, plus user management and the audit log |
 
@@ -110,7 +111,7 @@ $env:FA_SAMPLE="C:\path\to\Test-1_Left_0.xlsx"
 export FA_SAMPLE=/path/to/Test-1_Left_0.xlsx
 ```
 
-The same variable lets `python scripts/seed_demo.py` create demo users and a demo patient.
+The same variable lets `python scripts/seed_demo.py` create demo users and a demo person.
 
 ## 7. How the analysis works
 
@@ -122,7 +123,38 @@ Per foot (code in `footcore/`, entry point `footcore.analyze.analyze_session`):
 4. **Measure** 120 features: peak pressure, pressure-time integral, load share per region, centre-of-pressure path, arch index, contact area, stance time.
 5. **Compare** with healthy feet (percentiles from 55 healthy adults, CAD WALK dataset).
 6. **Judge risk**: IWGDF 2023 category from the clinical history, plus pressure hotspots (peak ≥ 450 kPa moderate, ≥ 700 kPa high, or a load share above the healthy 97.5th percentile) and left/right asymmetry.
-7. **Design the insole**: length and size from the foot, arch support from the arch type, wedges from the load bias, soft inserts and a metatarsal pad under hotspots.
+7. **Run the analysis layers** (below). They describe the foot and drive the insole, but add no risk points.
+8. **Design the insole** from the measurements and the layers (below, and `docs/INSOLE_SPEC.md`).
+
+### Analysis layers
+
+Code in `footcore/conditions.py`. Every layer uses only quantities without units, so it does not depend on the plate's calibration.
+
+| Layer | Rule | Drives in the insole |
+|---|---|---|
+| Arch type | arch index below the healthy 16th percentile (high arch) or above the 84th (flat) | type and height of the arch support |
+| Rolling pattern | medial–lateral load index above the healthy 84th (pronation) or below the 16th percentile (supination) | 4° medial post or lateral wedge |
+| Hallux valgus angle | estimated from big-toe contact area: θ = 27.4 − 3.37 (A − 8.48); note and X-ray suggestion when θ ≥ 31° | footwear note (wide toe box) |
+| Forefoot transfer | MTH2–3 load share above the healthy 84th percentile while hallux or MTH1 is below the 16th | metatarsal pad or bar |
+| Heel overload | heel hotspot, or heel load share above the healthy 97.5th percentile | 18 mm heel cup and a soft heel insert |
+| Areas unlike healthy feet | cell-by-cell z-map against healthy maps; clusters of \|z\| ≥ 2.5 with mass above 219 | offloading element at ulcer-prone sites (midfoot clusters go to the arch support) |
+
+- The **hallux valgus estimate** (`models/hva_severity_ridge.json`) was trained and tested inside the CAD WALK hallux valgus group only (70 feet, 48 people, leave-one-person-out): mean error 7.2° against 9.8° for guessing the average, AUROC 0.77 for angles ≥ 30°. It is a screening hint, not a measurement.
+- The **healthy-map comparison** (`models/plantar_zmap.json`) uses the mean and spread of 2,640 healthy steps. Its cluster threshold was set on healthy people left out of the reference and flags 5.6% of healthy steps.
+- Both are listed under `layers` in `models/manifest.json`. To rebuild them from the processed public CAD WALK data: `python scripts/build_condition_models.py <cadwalk_processed.npz> <radiographic_measurements.xlsx> models/`.
+
+### Insole design
+
+Each foot gets one JSON spec (format version 2.0, all sizes in mm in the foot's own frame; full field list in `docs/INSOLE_SPEC.md`):
+
+- **Outline and size**: outline polygon with a 3 mm margin, insole length = foot length + 10 mm, EU size estimate.
+- **Layers** (after Liu et al. 2025): 3 mm top cover, Shore A 20 (15–25), on a 7 mm EVA base, Shore A 40 (35–45); 10 mm in total, with the approximate Young's modulus of each layer.
+- **Arch support** (Shore A 50): high arch 14–20 mm (start 17), normal 10–14 mm (start 12), flat 6–10 mm (start 8).
+- **Metatarsal support** (Shore A 45): one overloaded head gives a teardrop pad, 6 mm high; two or more give a bar, 5 mm high. Front edge 6 mm and apex 10 mm behind the measured metatarsal-head line (Hastings et al. 2007: 6.1–10.6 mm).
+- **Offloading elements**: an ellipse at every hotspot and every overloaded cluster at an ulcer-prone site (merged when within 20 mm). Moderate: 3 mm soft insert, fill ≤ Shore A 20. High: 5 mm cut-out, fill ≤ Shore A 15. At least 2 mm of base always stays under the foot.
+- **Heel cup, wedges, footwear note** from the layers above, a **16 × 8 Shore A hardness map**, and **targets** to check after fitting (in-shoe peak < 200 kPa and ≥ 25% lower at each hotspot; < 400 kPa acceptable).
+
+Every element comes with the finding that produced it. All values are starting points for the CAD designer and live at the top of `footcore/insole.py`.
 
 ### Machine learning models
 
@@ -130,19 +162,19 @@ The repository includes trained models (`models/`) and the code to train more: l
 
 - the models trained on public insole datasets do not transfer to plate data;
 - a hallux valgus model that scored 0.99 had learned which dataset a recording came from, not the deformity;
-- on real OHM 3000 patients they gave contradictory answers, e.g. 0.02 for one foot and 0.99 for the other foot of the same person.
+- on real OHM 3000 recordings they gave contradictory answers, e.g. 0.02 for one foot and 0.99 for the other foot of the same person.
 
-A model is used only if it reaches AUROC ≥ 0.70 on people it was not trained on (`models/manifest.json`). With labelled OHM 3000 recordings (about 30–50 people per group), the same code can retrain them.
+A model is used only if it reaches AUROC ≥ 0.70 on people it was not trained on and was trained on the same kind of device (`models/manifest.json`). The one learned output that meets this, the hallux valgus angle estimate, is shown as a note and adds no risk points. With labelled OHM 3000 recordings (about 30–50 people per group), the same code can retrain them.
 
 ## 8. Project layout
 
 | Path | What |
 |---|---|
-| `footcore/` | Analysis library (numpy/scipy), shared by the app and the notebooks |
+| `footcore/` | Analysis library (numpy/scipy), shared by the app and the notebooks; `conditions.py` holds the analysis layers, `insole.py` the insole design |
 | `backend/app/` | FastAPI app: database models, login and roles, background analysis, printable report |
 | `frontend/` | Web interface (plain HTML/CSS/JavaScript, no build step), served by the backend |
-| `models/` | Healthy reference and trained models, with `manifest.json` saying which are enabled |
-| `scripts/` | Batch analysis, demo data, notebook build and Kaggle helpers |
+| `models/` | Healthy reference, layer models (hallux valgus estimate, healthy z-map) and trained classifiers, with `manifest.json` saying which are enabled |
+| `scripts/` | Batch analysis, demo data, layer-model builder, notebook build and Kaggle helpers |
 | `tests/` | Automated tests |
 | `kaggle/src/`, `notebooks/` | Research notebooks (model training and benchmarks) |
 | `docs/` | `ARCHITECTURE.md`, `INSOLE_SPEC.md` (insole JSON format for the CAD team), `REFERENCES.md` |
