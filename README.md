@@ -145,7 +145,7 @@ Code in `footcore/conditions.py`. Every layer uses only quantities without units
 
 ### Insole design
 
-Each foot gets one JSON spec (format version 3.0, all sizes in mm in the foot's own frame; full field list in `docs/INSOLE_SPEC.md`, model in `docs/FEA.md`, STL files in `docs/STL.md`). Every design number has a declared source, listed in the spec under `parameter_sources`:
+Each foot gets one JSON spec (all sizes in mm in the foot's own frame; full field list in `docs/INSOLE_SPEC.md`, model in `docs/FEA.md`, STL files in `docs/STL.md`). Every design number has a declared source, listed in the spec under `parameter_sources`:
 
 - **Base prototype** (used as it is when there is no finding): the removable-plug insole of Lin et al. 2013. That is a 3 mm EVA top cover (Shore A 35), 2 mm attachment layer and 6 mm PORON plug layer (Shore A 50) of 10 × 10 mm plugs, 11 mm in total. It has an arch fill of 14 mm over the medial midfoot (Jiang et al. 2021) and no posting (Bonanno et al. 2012).
 - **Metatarsal support** for a forefoot finding: front edge 6.1 mm and apex 10.6 mm behind the measured metatarsal-head line (Hastings et al. 2007); a pad for MTH2–3, a bar when MTH1 or MTH4–5 is involved (Zwaferink et al. 2020). Size and height are CAD template values.
