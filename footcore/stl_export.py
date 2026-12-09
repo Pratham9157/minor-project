@@ -4,7 +4,7 @@ Reads the spec only; nothing upstream changes. Run from the project folder:
 
     python -m footcore.stl_export path/to/insole_spec_L.json [out_dir] [--pitch 1.0]
 
-Writes (spec_version 3, layer stack of Lin et al. 2013)
+Writes (layer stack of Lin et al. 2013)
         insole_<side>.stl             whole insole as one body (for viewing / a single-material print)
         insole_<side>_plug_layer.stl  6 mm plug layer with the removed plugs as through-holes
         insole_<side>_top.stl         3 mm top cover with the arch fill and metatarsal support on top
@@ -20,7 +20,7 @@ Geometry (all mm, same frame as the spec: x heel -> toe, y medial -> lateral, z 
   * right foot     = mirrored in y (the spec frame has the medial side at y = 0 for both feet)
 NOT modelled (listed as warnings when present in the spec): heel cup walls, posting, heel insert.
 The staircase outline and cell-wide walls are limits of the grid (pitch).
-Older specs (version 2, elliptical cut-outs with a soft fill) are still read: the cut-out becomes a recess.
+Specs in the earlier format (elliptical cut-outs with a soft fill) are still read: the cut-out becomes a recess.
 """
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def build(spec: dict, pitch: float = 1.0) -> dict:
         if arch.get("zone_mm"):
             zx, zy = arch["zone_mm"]["x"], arch["zone_mm"]["y"]
             size = [zx[1] - zx[0], zy[1] - zy[0]]
-        else:                                                         # spec version 2
+        else:                                                         # earlier spec format
             size = [float(arch["length_mm"]), 0.5 * float(spec["foot"]["width_mm"])]
         domes += _dome(X, Y, arch["apex_mm"], size, float(arch["height_mm"]))
     met = ins.get("metatarsal_support") or {}
@@ -117,7 +117,7 @@ def build(spec: dict, pitch: float = 1.0) -> dict:
                        rectangular=met["type"] == "transmetatarsal_bar")
 
     holes = np.zeros(cells.shape, bool)                               # removed plugs (cell centres)
-    recess = np.zeros(X.shape)                                        # spec version 2 cut-outs (node values)
+    recess = np.zeros(X.shape)                                        # earlier-format cut-outs (node values)
     for e in ins.get("offloading_elements") or []:
         if e.get("removed_plugs_mm"):
             ps = float(e.get("plug_size_mm") or ins.get("plug_size_mm") or 10.0)
@@ -128,7 +128,7 @@ def build(spec: dict, pitch: float = 1.0) -> dict:
             recess = np.where(inn, float(e["cutout_depth_mm"]), recess)
     holes &= cells
 
-    if plug_t is None:                                                # spec version 2: one body with recesses
+    if plug_t is None:                                                # earlier format: one body with recesses
         body = _slab(xs, ys, cells, np.zeros(X.shape), T + domes - recess)
         parts = {"body": body, "plug_layer": None, "top": None}
     else:
