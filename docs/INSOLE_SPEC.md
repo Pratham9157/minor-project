@@ -1,6 +1,6 @@
 # Insole spec (hand-off to CAD and manufacturing)
 
-The analysis produces one JSON file per analysed foot (`insole_spec_<L|R>.json`, `spec_version` **3.0**). Get it from the report page ("Download insole spec (JSON)"), from `GET /api/assessments/{id}/insole/{L|R}`, or from `backend/data/storage/assessments/<id>/`. Turn it into STL files with `python -m footcore.stl_export` (see `docs/STL.md`).
+The analysis produces one JSON file per analysed foot (`insole_spec_<L|R>.json`). Get it from the report page ("Download insole spec (JSON)"), from `GET /api/assessments/{id}/insole/{L|R}`, or from `backend/data/storage/assessments/<id>/`. Turn it into STL files with `python -m footcore.stl_export` (see `docs/STL.md`).
 
 ## The pipeline in one table
 
