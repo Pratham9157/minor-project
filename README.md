@@ -6,7 +6,7 @@ You upload a barefoot pressure recording of each foot (from the OHM 3000 pressur
 
 - a **risk report** (Low / Moderate / High, with the reason for every point), viewable in the browser and printable;
 - six **analysis layers** that look for signs of specific foot conditions (arch type, rolling pattern, hallux valgus angle, forefoot transfer, heel overload, areas unlike healthy feet);
-- an **insole spec** (JSON, in millimetres) for designing the insole in CAD: outline, layers with thickness and Shore A hardness, arch support, metatarsal pad or bar, offloading cut-outs and a hardness map.
+- an **insole spec** (JSON, in millimetres) for designing the insole in CAD: outline, layers with thickness and Shore A hardness, arch fill, metatarsal pad or bar, the plugs to remove under each problem site with a small FE check, and three STL meshes for printing.
 
 It runs as a web app (**PlantarView**) with logins, roles, records of the people assessed and an audit log.
 
@@ -60,7 +60,7 @@ All local data (database, uploads, reports) lives in `backend/data/`. Delete tha
 1. **People → New person.** Enter the details and tick the clinical history boxes (diabetes, loss of sensation, artery disease, deformity, past ulcer, amputation, kidney failure). These decide the IWGDF risk category.
 2. Open the person and **upload** one or more recordings for the left and/or right foot.
 3. Click **Upload and analyse**. The report usually appears within 10–15 seconds for both feet.
-4. On the report page: the risk level with its reasons, the maps, the **analysis layers** table and the **suggested insole** for each foot. Use **Printable report** (save as PDF from the browser) and **Download insole spec (JSON)** per foot.
+4. On the report page: the risk level with its reasons, the maps, the **analysis layers** table and the **suggested insole** for each foot. Use **Printable report** (save as PDF from the browser) and, per foot, **Download insole spec (JSON)** or **Download insole (STL)** (a zip with the whole insole, the plug layer and the top cover). The insole panel lists the plugs removed at each site with the FE verdict, and shows a warning when the result should be checked on the plate with the insole in place.
 
 **Users and roles** (admin → Users):
 
@@ -85,7 +85,7 @@ The defaults are the **OHM 3000** (Kan Innovations): 54 × 54 sensors on 380 × 
 
 ## 5. Analyse a whole folder of recordings (optional)
 
-With one sub-folder per patient:
+With one sub-folder per person (this is how the CISMR dataset of six people, P1–P6, was run):
 
 ```bash
 python scripts/run_patient_dataset.py path/to/Dataset             # reports only
@@ -152,7 +152,8 @@ Each foot gets one JSON spec (all sizes in mm in the foot's own frame; full fiel
 - **Hotspot step** (Lin et al. 2013): the plugs under the forefoot region with the highest peak pressure are removed.
 - **Refinement** (Tang et al. 2019 rule, `footcore/fea.py`): around each finding, a plug comes out when the pressure over it is above the foot's mean and goes back when it is below. The model is solved again until nothing changes.
 - **Check** per site on the Liu et al. 2025 / Bus et al. criteria (≥ 25 % lower and < 400 kPa; < 200 kPa optimum). Tissue properties, which a plate cannot measure, are sampled over literature ranges and the spread is reported.
-- Outline (3 mm margin), length (foot + 10 mm), EU size and the 15 mm heel cup are footwear-fitting conventions. A **16 × 8 hardness map** of the plug layer and **targets** to verify after fitting are included.
+- **Warning** per site when some sampled tissue cases end above barefoot (seen only at the toes, with thin tissue under a large bone): record again with the insole in place before use.
+- Outline (3 mm margin; the inner border runs straight across the arch so the arch fill sits on the insole), length (foot + 10 mm), EU size and the 15 mm heel cup are footwear-fitting conventions. A **16 × 8 hardness map** of the plug layer and **targets** to verify after fitting are included.
 
 ### Machine learning models
 
