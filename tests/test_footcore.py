@@ -153,7 +153,7 @@ def test_asymmetry_ignores_low_pressure_regions():
     assert not out["mth23"]["flag"]
 
 
-# ----------------------------------------------------------------------------- analysis layers + insole spec v2
+# ----------------------------------------------------------------------------- analysis layers + insole spec
 
 REQUIRED_MET = ("type", "center_mm", "height_mm", "material", "shore_a",
                 "distal_edge_offset_proximal_to_metatarsal_head_mm", "apex_offset_proximal_to_metatarsal_head_mm")
