@@ -1,4 +1,6 @@
-# Foot Analysis Pipeline
+# Computational Methodologies of Plantar Pressure Analysis and Custom Insole Design
+
+Code for the B.Tech minor project (Foot Analysis Pipeline).
 
 Plantar pressure recording → diabetic foot ulcer (DFU) risk report → custom insole specification.
 
