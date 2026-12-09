@@ -176,7 +176,7 @@ views.login = () => {
       <div class="step reveal"><div class=num>3</div><h3>Grade the risk</h3>
         <p>Applies the IWGDF 2023 categories and pressure rules, then gives Low, Moderate or High with its reasons.</p></div>
       <div class="step reveal"><div class=num>4</div><h3>Draft the insole</h3>
-        <p>Turns the numbers into an insole design: size, arch height, wedges, soft inserts and a hardness map.</p></div>
+        <p>Turns the numbers into a removable-plug insole: size, arch fill, metatarsal support and the plugs to take out under each hotspot, checked with a small FE model.</p></div>
     </div>
     <div class="trace reveal">
       <div><h3>Every point has a reason</h3><p>The risk level lists what added to the score, so a clinician can check each step.</p></div>
@@ -368,7 +368,45 @@ function layersBlock(c) {
   </div>`;
 }
 
+const isPlugSpec = (spec) => parseFloat(spec.spec_version || "0") >= 3;
+
+function plugInsoleBlock(spec) {
+  const ins = spec.insole, ar = ins.arch_support, met = ins.metatarsal_support || { type: "none" };
+  const [top, plug] = ins.layers, att = ins.attachment_layer;
+  const els = ins.offloading_elements;
+  const removed = els.reduce((n, e) => n + e.removed_plugs_mm.length, 0);
+  const layerRow = (l) => `<tr><td>${esc(l.layer)}</td><td>${esc(l.material)}</td><td class=n>${fmt(l.thickness_mm, 0)}</td><td class=n>${l.shore_a ?? "–"}</td></tr>`;
+  const verdictPill = (v) => `<span class="pill ${v === "fail" ? "High" : "Low"}">${esc(v)}</span>`;
+  const rows = els.map((e) => {
+    const fc = e.fe_check;
+    const check = fc ? `<td class=n>${fmt(fc.p_before, 0)} → ${fmt(fc.p_after, 0)}</td><td class=n>−${fc.reduction_pct}% <span class="muted small">(${fc.range_pct[0]}–${fc.range_pct[1]}%)</span></td><td>${verdictPill(fc.verdict)}<br><span class="muted small">target met in ${Math.round(fc.share_cases_meeting_target * 100)}% of ${fc.n_cases} tissue cases</span></td>`
+      : `<td colspan=3 class="muted small">FE check off: Lin et al. 2013 design only</td>`;
+    const warn = fc && fc.warning ? `<tr><td colspan=6 class="warn small">${esc(e.id)}: ${esc(fc.warning)}</td></tr>` : "";
+    return `<tr><td><b>${esc(e.id)}</b> ${esc(e.label)}<br><span class="muted small">${esc(e.source.join(", "))}</span></td><td class=n>${e.removed_plugs_mm.length}</td>${check}<td class=small>${esc(e.method)}</td></tr>${warn}`;
+  }).join("");
+  return `<div class=insole><h3>Suggested insole</h3>
+    <div class=stats>${stat("Insole length", fmt(ins.length_mm, 0), "mm")}${stat("Width", fmt(ins.width_mm, 0), "mm")}${stat("EU size", fmt(ins.shoe_size_eu_estimate, 1))}
+      ${stat("Total thickness", fmt(ins.total_thickness_mm, 0), "mm")}${stat("Heel cup", fmt(ins.heel_cup_depth_mm, 0), "mm")}
+      ${stat("Plugs", ins.plug_count ?? "–")}${stat("Plugs removed", removed)}</div>
+    <div class=grid2><div><h4>Layers (top to bottom)</h4><table><tr><th>Layer</th><th>Material</th><th class=n>mm</th><th class=n>Shore A</th></tr>
+      ${layerRow(top)}${layerRow({ ...att, shore_a: null })}${layerRow(plug)}</table>
+      <p class="muted small">The plug layer is cut into ${fmt(ins.plug_size_mm, 0)} × ${fmt(ins.plug_size_mm, 0)} mm plugs that can be taken out (Lin et al. 2013). No wedge or post: wedges correct posture and raised rearfoot pressure in Bonanno et al. 2012; the rolling pattern is reported above.</p></div>
+    <div><h4>Arch fill</h4><p class=small><b>${fmt(ar.height_mm, 0)} mm</b> (range ${ar.added_height_mm.join("–")} mm) over the inner midfoot, apex at (${ar.apex_mm.join(", ")}) mm, ${esc(ar.material)}. Arch type: <b>${esc(ar.arch_type)}</b>, reported for the orthotist; no source gives a height per arch type.</p>
+      <h4>Metatarsal support</h4>${met.type === "none" ? `<p class="muted small">None (${esc(met.reason)}).</p>` :
+      `<p class=small><b>${esc(met.type.replace(/_/g, " "))}</b>, ${esc(met.shape)}, centred at (${met.center_mm.join(", ")}) mm, ${met.size_mm.join(" × ")} mm, ${fmt(met.height_mm, 0)} mm high, ${esc(met.material)}.
+       Front edge ${met.distal_edge_offset_proximal_to_metatarsal_head_mm} mm and apex ${met.apex_offset_proximal_to_metatarsal_head_mm} mm behind the metatarsal heads. Reason: ${esc(met.reason)}.</p>`}</div></div>
+    <h4>Plugs removed and FE check</h4>${rows ? `<table><tr><th>Site</th><th class=n>Plugs out</th><th class=n>Peak kPa, barefoot → insole</th><th class=n>Reduction (5th–95th %)</th><th>Verdict</th><th>Method</th></tr>${rows}</table>
+      <p class="muted small">Pass: at least 25% lower and below 400 kPa; optimum: also below 200 kPa (Liu et al. 2025, after Bus et al.). The FE model compares designs for the same load; it does not predict in-shoe pressure. Tissue stiffness, thickness and bone size are sampled because a plate cannot measure them.</p>`
+      : '<p class="muted small">No hotspot or overload cluster: the base insole is used with every plug in place.</p>'}
+    ${(spec.footwear_advice || []).length ? `<h4>Footwear</h4><ul class=findings>${spec.footwear_advice.map((x) => `<li class=small>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <p class="muted small">Targets after fitting: in-shoe peak below ${spec.targets.inshoe_peak_kpa_max} kPa and at least ${spec.targets.hotspot_reduction_pct_min}% lower at each hotspot (${esc(spec.targets.basis)}). Check by ${esc(spec.targets.verify_with || "re-recording with the insole")}.</p>
+    <details><summary>Why these values</summary><ul>${spec.rationale.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>
+    <details><summary>Where every number comes from</summary><table><tr><th>Parameter</th><th>Value</th><th>Kind</th><th>Source</th></tr>${(spec.parameter_sources || []).map((p) => `<tr><td class=small>${esc(p.parameter)}</td><td class=small>${esc(String(p.value))}</td><td class=small>${esc(p.kind)}</td><td class=small>${esc(p.source)}</td></tr>`).join("")}</table></details>
+    <details><summary>Sources</summary><ul>${(spec.references || []).map((r) => `<li class=small>${esc(r)}</li>`).join("")}</ul></details>`;
+}
+
 function insoleBlock(spec) {
+  if (isPlugSpec(spec)) return plugInsoleBlock(spec);
   if (!spec.insole.layers) return `<div class=insole><h3>Suggested insole</h3><p class="muted small">This assessment was made with an earlier version of the insole design. Use "Run again" to get the full design.</p>`;
   const ins = spec.insole, ar = ins.arch_support, met = ins.metatarsal_support || { type: "none" };
   const layers = (ins.layers || []).map((l) => `<tr><td>${esc(l.layer)}</td><td>${esc(l.material)}</td><td class=n>${fmt(l.thickness_mm, 0)}</td><td class=n>${l.shore_a} (${l.shore_a_range.join("–")})</td></tr>`).join("");
@@ -412,7 +450,8 @@ views.assessment = async (id) => {
     const ev = f.evidence, spec = f.insole_spec, g = f.geometry, gl = ev.global;
     const used = f.trials ? f.trials.trials.find((t) => t.used) : null;
     return `<div class=card><div class="card-head foot-head"><span class=side>${sideName(side)} foot</span><span class="muted small">${esc(f.file)}</span><span class=spacer></span>
-      <button class=secondary data-spec="${side}">Download insole spec (JSON)</button></div>
+      <button class=secondary data-spec="${side}">Download insole spec (JSON)</button>
+      ${isPlugSpec(spec) ? `<button class=secondary data-stl="${side}">Download insole (STL)</button>` : ""}</div>
       <div class=stats>${stat("Foot length", fmt(g.foot_length_mm, 0), "mm")}${stat("Foot width", fmt(g.foot_width_mm, 0), "mm")}
         ${stat("Peak pressure", fmt(gl.peak_max_kpa, 0), "kPa")}${stat("Arch index", fmt(gl.arch_index, 3))}${stat("Stance time", fmt(gl.stance_time_s, 2), "s")}</div>
       ${f.figures && f.figures.maps ? `<img class=fig alt="Pressure maps of the ${sideName(side).toLowerCase()} foot" src="data:image/png;base64,${f.figures.maps}">` : ""}
@@ -444,6 +483,7 @@ views.assessment = async (id) => {
       ${can("assessment:review") && !a.reviewed_at ? `<input id=rc placeholder="Review comment (optional)"><button id=rev>Mark as reviewed</button>` : ""}</div></div>
     ${feet}<p class="muted small">${esc(rep.disclaimer)}</p>`;
   $$("[data-spec]").forEach((b) => (b.onclick = () => openAuthed(`/api/assessments/${id}/insole/${b.dataset.spec}`, `insole_spec_A${id}_${b.dataset.spec}.json`).catch((e) => toast(e.message, true))));
+  $$("[data-stl]").forEach((b) => (b.onclick = () => openAuthed(`/api/assessments/${id}/insole/${b.dataset.stl}/stl`, `insole_stl_A${id}_${b.dataset.stl}.zip`).catch((e) => toast(e.message, true))));
   $("#print").onclick = () => openAuthed(`/api/assessments/${id}/report.html`).catch((e) => toast(e.message, true));
   if ($("#rerun")) $("#rerun").onclick = async () => { await api(`/api/assessments/${id}/rerun`, { method: "POST" }); route(); };
   if ($("#del")) $("#del").onclick = async () => { if (confirm("Delete this assessment? This cannot be undone.")) { await api("/api/assessments/" + id, { method: "DELETE" }); location.hash = "#/people/" + a.patient_id; } };

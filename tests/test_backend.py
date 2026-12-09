@@ -91,7 +91,16 @@ def test_assessment_flow(users):
     html = client.get(f"/api/assessments/{aid}/report.html", headers=t)
     assert html.status_code == 200 and "Overall DFU risk" in html.text
     assert "Analysis layers" in html.text and "Metatarsal support" in html.text
+    assert "Plugs removed and FE check" in html.text and "Posting (medial" not in html.text
+    assert "rearfoot posting" not in html.text
     assert foot["conditions"]["summary"] and spec["insole"]["layers"]
+    stl = client.get(f"/api/assessments/{aid}/insole/L/stl", headers=t)
+    assert stl.status_code == 200 and stl.headers["content-type"] == "application/zip"
+    import io
+    import zipfile
+    names = zipfile.ZipFile(io.BytesIO(stl.content)).namelist()
+    assert {"insole_L.stl", "insole_L_plug_layer.stl", "insole_L_top.stl"} <= set(names)
+    assert client.get(f"/api/assessments/{aid}/insole/X/stl", headers=t).status_code == 404
     assert client.post(f"/api/assessments/{aid}/review", json={"comment": "ok"}, headers=t).status_code == 403
     assert client.post(f"/api/assessments/{aid}/review", json={"comment": "ok"}, headers=c).status_code == 200
 

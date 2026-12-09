@@ -304,6 +304,36 @@ def get_insole_spec(aid: int, side: str, user: User = Depends(require("report:re
     return FileResponse(p, media_type="application/json", filename=f"insole_spec_patient{a.patient_id}_A{aid}_{s}.json")
 
 
+@api.get("/assessments/{aid}/insole/{side}/stl", tags=["reports"])
+def get_insole_stl(aid: int, side: str, user: User = Depends(require("report:read")), db: Session = Depends(get_db)):
+    """The three STL bodies of footcore.stl_export (whole insole, plug layer, top cover) as one zip, built from the
+    stored insole spec."""
+    import io
+    import tempfile
+    import zipfile
+
+    from fastapi.responses import Response
+    from footcore.stl_export import spec_to_stl
+
+    a = _get_assessment(db, aid)
+    s = _side_of(side)
+    p = Path(a.report_dir or "") / f"insole_spec_{s}.json"
+    if a.status != "done" or not s or not p.exists():
+        raise HTTPException(404, "insole spec not available for this side")
+    buf = io.BytesIO()
+    with tempfile.TemporaryDirectory() as tmp:
+        res = spec_to_stl(json.loads(p.read_text(encoding="utf-8")), tmp)
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in res["files"].values():
+                z.write(f, Path(f).name)
+            if res["warnings"]:
+                z.writestr("WARNINGS.txt", "\n".join(res["warnings"]))
+    audit(db, user, "download", "insole_stl", aid, {"side": s}); db.commit()
+    name = f"insole_stl_patient{a.patient_id}_A{aid}_{s}.zip"
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @api.get("/recordings/{rid}/download", tags=["reports"])
 def download_recording(rid: int, user: User = Depends(require("assessment:read")), db: Session = Depends(get_db)):
     r = db.get(Recording, rid)

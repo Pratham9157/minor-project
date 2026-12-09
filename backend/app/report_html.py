@@ -27,8 +27,64 @@ def _layers_html(c: dict | None) -> str:
     return (f"<h3>Analysis layers</h3><table><tr><th>Layer</th><th>Finding</th><th>Drives in the insole</th></tr>{rows}</table>{note}")
 
 
+def _met_html(met: dict) -> str:
+    if met["type"] == "none":
+        return f"None ({escape(met.get('reason') or '')})."
+    return (f"<b>{escape(met['type'].replace('_', ' '))}</b>, {escape(met['shape'])}, centre ({met['center_mm'][0]}, {met['center_mm'][1]}) mm, "
+            f"size {met['size_mm'][0]} × {met['size_mm'][1]} mm, {_fmt(met['height_mm'],0)} mm high, {escape(met['material'])}, Shore A {met['shore_a']}. "
+            f"Front edge {met['distal_edge_offset_proximal_to_metatarsal_head_mm']} mm and apex "
+            f"{met['apex_offset_proximal_to_metatarsal_head_mm']} mm behind the metatarsal heads. Reason: {escape(met['reason'])}.")
+
+
+def _plug_insole_html(spec: dict) -> str:
+    """Removable-plug insole (spec 3.x): layer stack, arch fill, metatarsal support, removed plugs with FE check."""
+    ins = spec["insole"]
+    ar, met = ins["arch_support"], ins.get("metatarsal_support") or {"type": "none"}
+    top, plug = ins["layers"]
+    att = ins.get("attachment_layer") or {}
+    lrow = lambda l, sh, mpa: (f"<tr><td>{escape(l['layer'])}</td><td>{escape(l['material'])}</td><td class=n>{_fmt(l['thickness_mm'],0)}</td>"
+                               f"<td class=n>{sh}</td><td class=n>{mpa}</td></tr>")
+    layers = (lrow(top, top["shore_a"], _fmt(top.get("young_modulus_mpa_approx"), 1)) + lrow(att, "–", "–")
+              + lrow(plug, plug["shore_a"], _fmt(plug.get("young_modulus_mpa_approx"), 1)))
+    rows, warns = "", ""
+    for e in ins["offloading_elements"]:
+        fc = e.get("fe_check")
+        check = (f"<td class=n>{_fmt(fc['p_before'],0)} → {_fmt(fc['p_after'],0)}</td><td class=n>−{fc['reduction_pct']}% "
+                 f"({fc['range_pct'][0]}–{fc['range_pct'][1]}%)</td><td>{escape(fc['verdict'])}; target met in "
+                 f"{round(100 * fc['share_cases_meeting_target'])}% of {fc['n_cases']} tissue cases</td>") if fc else \
+                "<td colspan=3>FE check off (Lin et al. 2013 design only)</td>"
+        rows += (f"<tr><td><b>{escape(e['id'])}</b> {escape(e['label'])}</td><td class=n>{len(e['removed_plugs_mm'])}</td>"
+                 f"{check}<td>{escape(', '.join(e['source']))}</td></tr>")
+        if fc and fc.get("warning"):
+            warns += f"<p class=note><b>{escape(e['id'])}:</b> {escape(fc['warning'])}</p>"
+    removed = sum(len(e["removed_plugs_mm"]) for e in ins["offloading_elements"])
+    els = (f"<table><tr><th>Site</th><th class=n>Plugs out</th><th class=n>Peak kPa, barefoot → insole</th>"
+           f"<th class=n>Reduction (5th–95th %)</th><th>FE verdict</th><th>Found by</th></tr>{rows}</table>{warns}"
+           f"<p class=note>Pass: at least 25% lower and below 400 kPa; optimum: also below 200 kPa (Liu et al. 2025, after Bus et al.). "
+           f"The FE model compares designs for the same load and does not predict in-shoe pressure; tissue properties are sampled.</p>"
+           ) if rows else "<p>No hotspot or overload cluster: the base insole is used with every plug in place.</p>"
+    fw = "".join(f"<li>{escape(x)}</li>" for x in spec.get("footwear_advice", []))
+    t = spec["targets"]
+    return f"""
+ <div class=stats><div><span>Insole length</span><b>{_fmt(ins['length_mm'])} mm</b></div><div><span>Insole width</span><b>{_fmt(ins['width_mm'])} mm</b></div>
+ <div><span>EU size (est.)</span><b>{_fmt(ins['shoe_size_eu_estimate'])}</b></div><div><span>Total thickness</span><b>{_fmt(ins['total_thickness_mm'],0)} mm</b></div>
+ <div><span>Heel cup</span><b>{_fmt(ins['heel_cup_depth_mm'],0)} mm</b></div>
+ <div><span>Plugs (removed)</span><b>{ins.get('plug_count', '–')} ({removed})</b></div></div>
+ <table><tr><th>Layer (top to bottom)</th><th>Material</th><th class=n>Thickness mm</th><th class=n>Shore A</th><th class=n>≈ MPa</th></tr>{layers}</table>
+ <p class=note>Removable {_fmt(ins['plug_size_mm'],0)} × {_fmt(ins['plug_size_mm'],0)} mm plugs (Lin et al. 2013). No wedge or post: wedges correct posture and raised rearfoot pressure in Bonanno et al. 2012.</p>
+ <p><b>Arch fill:</b> {_fmt(ar['height_mm'],0)} mm (range {ar['added_height_mm'][0]:.0f}–{ar['added_height_mm'][1]:.0f} mm) over the inner midfoot,
+ apex at ({ar['apex_mm'][0]}, {ar['apex_mm'][1]}) mm, {escape(ar['material'])}. Arch type {escape(ar['arch_type'])}, reported for the orthotist.</p>
+ <p><b>Metatarsal support:</b> {_met_html(met)}</p>
+ <p><b>Plugs removed and FE check</b></p>{els}
+ {'<p><b>Footwear</b></p><ul>' + fw + '</ul>' if fw else ''}
+ <p class=note>Targets after fitting: in-shoe peak below {t['inshoe_peak_kpa_max']} kPa and at least {t['hotspot_reduction_pct_min']}% lower at each hotspot ({escape(t.get('basis', ''))}).
+ The full design (outline, removed plug positions, sources of every number) is in the insole spec JSON; the STL files can be downloaded from the assessment page.</p>"""
+
+
 def _insole_html(spec: dict) -> str:
     ins = spec["insole"]
+    if float(spec.get("spec_version") or 0) >= 3:
+        return _plug_insole_html(spec)
     if "layers" not in ins:
         return "<p class=note>Insole designed with an earlier version; run the assessment again for the full design.</p>"
     ar, met = ins["arch_support"], ins.get("metatarsal_support") or {"type": "none"}
