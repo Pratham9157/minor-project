@@ -133,11 +133,11 @@ Code in `footcore/conditions.py`. Every layer uses only quantities without units
 | Layer | Rule | Drives in the insole |
 |---|---|---|
 | Arch type | arch index below the healthy 16th percentile (high arch) or above the 84th (flat) | type and height of the arch support |
-| Rolling pattern | medial–lateral load index above the healthy 84th (pronation) or below the 16th percentile (supination) | 4° medial post or lateral wedge |
+| Rolling pattern | medial–lateral load index above the healthy 84th (pronation) or below the 16th percentile (supination) | reported only (no posting: Bonanno et al. 2012) |
 | Hallux valgus angle | estimated from big-toe contact area: θ = 27.4 − 3.37 (A − 8.48); note and X-ray suggestion when θ ≥ 31° | footwear note (wide toe box) |
 | Forefoot transfer | MTH2–3 load share above the healthy 84th percentile while hallux or MTH1 is below the 16th | metatarsal pad or bar |
-| Heel overload | heel hotspot, or heel load share above the healthy 97.5th percentile | 18 mm heel cup and a soft heel insert |
-| Areas unlike healthy feet | cell-by-cell z-map against healthy maps; clusters of \|z\| ≥ 2.5 with mass above 219 | offloading element at ulcer-prone sites (midfoot clusters go to the arch support) |
+| Heel overload | heel hotspot, or heel load share above the healthy 97.5th percentile | plug removal at the heel, refined with the Tang rule |
+| Areas unlike healthy feet | cell-by-cell z-map against healthy maps; clusters of \|z\| ≥ 2.5 with mass above 219 | plug removal at the cluster's region, refined with the Tang rule (midfoot clusters go to the arch fill) |
 
 - The **hallux valgus estimate** (`models/hva_severity_ridge.json`) was trained and tested inside the CAD WALK hallux valgus group only (70 feet, 48 people, leave-one-person-out): mean error 7.2° against 9.8° for guessing the average, AUROC 0.77 for angles ≥ 30°. It is a screening hint, not a measurement.
 - The **healthy-map comparison** (`models/plantar_zmap.json`) uses the mean and spread of 2,640 healthy steps. Its cluster threshold was set on healthy people left out of the reference and flags 5.6% of healthy steps.
@@ -145,16 +145,14 @@ Code in `footcore/conditions.py`. Every layer uses only quantities without units
 
 ### Insole design
 
-Each foot gets one JSON spec (format version 2.0, all sizes in mm in the foot's own frame; full field list in `docs/INSOLE_SPEC.md`):
+Each foot gets one JSON spec (format version 3.0, all sizes in mm in the foot's own frame; full field list in `docs/INSOLE_SPEC.md`, model in `docs/FEA.md`, STL files in `docs/STL.md`). Every design number has a declared source, listed in the spec under `parameter_sources`:
 
-- **Outline and size**: outline polygon with a 3 mm margin, insole length = foot length + 10 mm, EU size estimate.
-- **Layers** (after Liu et al. 2025): 3 mm top cover, Shore A 20 (15–25), on a 7 mm EVA base, Shore A 40 (35–45); 10 mm in total, with the approximate Young's modulus of each layer.
-- **Arch support** (Shore A 50): high arch 14–20 mm (start 17), normal 10–14 mm (start 12), flat 6–10 mm (start 8).
-- **Metatarsal support** (Shore A 45): one overloaded head gives a teardrop pad, 6 mm high; two or more give a bar, 5 mm high. Front edge 6 mm and apex 10 mm behind the measured metatarsal-head line (Hastings et al. 2007: 6.1–10.6 mm).
-- **Offloading elements**: an ellipse at every hotspot and every overloaded cluster at an ulcer-prone site (merged when within 20 mm). Moderate: 3 mm soft insert, fill ≤ Shore A 20. High: 5 mm cut-out, fill ≤ Shore A 15. At least 2 mm of base always stays under the foot.
-- **Heel cup, wedges, footwear note** from the layers above, a **16 × 8 Shore A hardness map**, and **targets** to check after fitting (in-shoe peak < 200 kPa and ≥ 25% lower at each hotspot; < 400 kPa acceptable).
-
-Every element comes with the finding that produced it. All values are starting points for the CAD designer and live at the top of `footcore/insole.py`.
+- **Base prototype** (used as it is when there is no finding): the removable-plug insole of Lin et al. 2013. That is a 3 mm EVA top cover (Shore A 35), 2 mm attachment layer and 6 mm PORON plug layer (Shore A 50) of 10 × 10 mm plugs, 11 mm in total. It has an arch fill of 14 mm over the medial midfoot (Jiang et al. 2021) and no posting (Bonanno et al. 2012).
+- **Metatarsal support** for a forefoot finding: front edge 6.1 mm and apex 10.6 mm behind the measured metatarsal-head line (Hastings et al. 2007); a pad for MTH2–3, a bar when MTH1 or MTH4–5 is involved (Zwaferink et al. 2020). Size and height are CAD template values.
+- **Hotspot step** (Lin et al. 2013): the plugs under the forefoot region with the highest peak pressure are removed.
+- **Refinement** (Tang et al. 2019 rule, `footcore/fea.py`): around each finding, a plug comes out when the pressure over it is above the foot's mean and goes back when it is below. The model is solved again until nothing changes.
+- **Check** per site on the Liu et al. 2025 / Bus et al. criteria (≥ 25 % lower and < 400 kPa; < 200 kPa optimum). Tissue properties, which a plate cannot measure, are sampled over literature ranges and the spread is reported.
+- Outline (3 mm margin), length (foot + 10 mm), EU size and the 15 mm heel cup are footwear-fitting conventions. A **16 × 8 hardness map** of the plug layer and **targets** to verify after fitting are included.
 
 ### Machine learning models
 
