@@ -75,9 +75,28 @@ def arch_type(ai: float, normative_pct: list | None) -> tuple[str, str]:
     return t, f"arch index {ai:.3f} (Cavanagh & Rodgers 1987 cut-offs 0.21 / 0.26)"
 
 
+def _medial_hull(med: np.ndarray, r0: int, r1: int) -> np.ndarray:
+    """Medial edge bridged across inward notches: the lower convex hull of (row, medial column) between r0 and r1.
+    A footprint's medial edge bends inwards at the arch, where the foot does not touch the plate; an insole
+    (and the last it is made on) has a medial border that runs straight from the heel to the ball of the foot,
+    so the arch fill sits on the insole and not beside it."""
+    pts = [(r, med[r]) for r in range(r0, r1 + 1)]
+    hull: list[tuple[int, float]] = []
+    for p in pts:                                               # Andrew's monotone chain, lower hull
+        while len(hull) >= 2 and ((hull[-1][0] - hull[-2][0]) * (p[1] - hull[-2][1])
+                                  - (hull[-1][1] - hull[-2][1]) * (p[0] - hull[-2][0])) <= 0:
+            hull.pop()
+        hull.append(p)
+    out = med.copy()
+    out[r0:r1 + 1] = np.interp(np.arange(r0, r1 + 1), [h[0] for h in hull], [h[1] for h in hull])
+    return np.minimum(out, med)
+
+
 def outline_polygon(mask: np.ndarray, length_mm: float, width_mm: float, step: int = 2) -> list[list[float]]:
     """Medial and lateral footprint edges per canonical row -> closed polygon (mm) with a margin.
-    Rows without contact (high-arch midfoot gap) are interpolated so the insole is continuous."""
+    Rows without contact (high-arch midfoot gap) are interpolated so the insole is continuous, and the medial
+    edge is bridged across the arch (`_medial_hull`) so the insole covers the arch even where the foot does not
+    touch the plate."""
     L, W = mask.shape
     rows = np.arange(L)
     med, lat = np.full(L, np.nan), np.full(L, np.nan)
@@ -90,6 +109,7 @@ def outline_polygon(mask: np.ndarray, length_mm: float, width_mm: float, step: i
         return []
     med = np.interp(rows, rows[ok], med[ok]); lat = np.interp(rows, rows[ok], lat[ok])
     r0, r1 = rows[ok].min(), rows[ok].max()
+    med = _medial_hull(med, int(r0), int(r1))
     xs = (rows / (L - 1)) * length_mm
     to_y = lambda c: c / (W - 1) * width_mm
     medial = [[round(xs[r], 1), round(to_y(med[r]) - OUTLINE_MARGIN_MM, 1)] for r in range(r0, r1 + 1, step)]
@@ -185,14 +205,19 @@ def _line_x_at(line: dict, y: float) -> float | None:
     return float(np.interp(y, [p[1] for p in pts], [p[0] for p in pts]))
 
 
-def arch_support(step, g: dict, nf: dict) -> tuple[dict, list[str]]:
-    """Arch fill of Jiang et al. 2021 height over the medial midfoot region of the footprint geometry."""
+def arch_support(step, g: dict, nf: dict, outline: list | None = None) -> tuple[dict, list[str]]:
+    """Arch fill of Jiang et al. 2021 height over the medial midfoot region of the footprint geometry, limited
+    to the part of that region that lies on the insole (inside `outline`)."""
     at, basis = arch_type(g.get("arch_index"), nf.get("arch_index"))
     zone, _ = region_masks(step.peak, None)                     # region geometry, not limited to contact cells
     z = zone["midfoot_medial"]
     L, W = z.shape
     ii, jj = np.nonzero(z)
     xmm = ii / (L - 1) * step.foot_length_mm; ymm = jj / (W - 1) * step.foot_width_mm
+    if outline is not None and len(outline) >= 3:
+        on = MplPath(np.array(outline, float)).contains_points(np.c_[xmm, ymm])
+        if on.any():
+            xmm, ymm = xmm[on], ymm[on]
     x0, x1, y0, y1 = float(xmm.min()), float(xmm.max()), float(ymm.min()), float(ymm.max())
     spec = {"type": "total-contact medial arch fill", "arch_type": at, "basis": basis,
             "apex_mm": [round((x0 + x1) / 2, 1), round((y0 + y1) / 2, 1)],
@@ -202,7 +227,8 @@ def arch_support(step, g: dict, nf: dict) -> tuple[dict, list[str]]:
             "height_mm": ARCH_HEIGHT_MM, "material": PLUG_LAYER["material"] + " (same as the plug layer)",
             "shore_a": PLUG_LAYER["shore_a"],
             "height_source": "Jiang et al. 2021: normal arch height 12-16 mm, midfoot height set to 14 mm",
-            "zone_source": "medial midfoot region of footcore/regions.py on the measured footprint"}
+            "zone_source": ("medial midfoot region of footcore/regions.py on the measured footprint, limited to the "
+                            "insole outline")}
     note = (f"Arch type '{at}' ({basis}). Arch fill {ARCH_HEIGHT_MM:.0f} mm high over the medial midfoot region "
             f"(Jiang et al. 2021; no published source gives a different height per arch type, so one height is used "
             f"and the arch type is reported for the orthotist). Lin et al. 2013 found an arch support lowered the "
@@ -373,12 +399,18 @@ def plug_design(step, masks, evidence: dict, cond: dict, outline: list) -> tuple
             e["fe_check"] = {k: r[k] for k in ("p_before", "p_after", "reduction_pct", "range_pct", "verdict",
                                                "share_cases_meeting_target", "share_cases_worse_than_barefoot",
                                                "n_cases", "iterations", "stop", "changed", "start")}
+            n_worse = int(round(r["share_cases_worse_than_barefoot"] * r["n_cases"]))
+            e["fe_check"]["warning"] = (
+                f"In {n_worse} of {r['n_cases']} sampled tissue cases the modelled peak is higher than barefoot "
+                f"(typically thin tissue under a large bone head). Record the person again on the plate with the "
+                f"insole in place before use." if n_worse else None)
             lo, hi = r["range_pct"]
             notes.append(f"{e['id']} {e['label']}: {len(removed)} plugs removed ({e['method']}; Tang loop "
                          f"{r['iterations']} iteration(s), stop: {r['stop']}). FE check: peak {r['p_before']:.0f} -> "
                          f"{r['p_after']:.0f} kPa ({-r['reduction_pct']:+d} % nominal tissue; {-hi:+d} to {-lo:+d} % "
                          f"over sampled tissue properties), {r['verdict']} on the Liu/Bus criteria; target met in "
-                         f"{100 * r['share_cases_meeting_target']:.0f} % of {r['n_cases']} tissue cases.")
+                         f"{100 * r['share_cases_meeting_target']:.0f} % of {r['n_cases']} tissue cases."
+                         + (f" Warning: {e['fe_check']['warning']}" if n_worse else ""))
         else:
             notes.append(f"{e['id']} {e['label']}: {len(removed)} plugs removed (Lin et al. 2013); FE check off.")
         elements.append(e)
@@ -450,6 +482,8 @@ def parameter_sources() -> list[dict]:
         {"parameter": "Shore A -> Young's modulus", "value": "Gent relation", "kind": P, "source": "Gent 1958"},
         {"parameter": "toe allowance / outline margin / shoe size", "value": "10 mm / 3 mm / Paris point + 15 mm",
          "kind": C, "source": "footwear fitting convention"},
+        {"parameter": "medial border", "value": "straight across the arch (convex hull of the medial footprint edge)",
+         "kind": C, "source": "last / insole making convention; the arch fill needs insole under it"},
         {"parameter": "heel cup depth", "value": f"{HEEL_CUP_DEPTH_MM:.0f} mm", "kind": C,
          "source": "manufacturing convention; no published depth found"},
         {"parameter": "posting", "value": "none", "kind": P,
@@ -499,7 +533,7 @@ def suggest(step: ProcessedStep, structured: dict, evidence: dict, flat: dict,
                      "its peak pressure by 32.3 %.")
 
     # ---- arch
-    arch, notes = arch_support(step, g, nf)
+    arch, notes = arch_support(step, g, nf, outline)
     rationale += notes
 
     # ---- posting: none
@@ -539,6 +573,7 @@ def suggest(step: ProcessedStep, structured: dict, evidence: dict, flat: dict,
                    "type": "total-contact custom insole with removable plugs (Lin et al. 2013)",
                    "total_thickness_mm": TOTAL_THICKNESS_MM,
                    "layers": layers, "attachment_layer": dict(ATTACHMENT_LAYER), "plug_size_mm": PLUG_SIZE_MM,
+                   "plug_count": int(len(plug_grid(outline))),
                    "arch_support": arch, "metatarsal_support": met,
                    "heel_cup_depth_mm": HEEL_CUP_DEPTH_MM, "heel_insert": None,
                    "posting": {"medial_rearfoot_wedge_deg": 0.0, "lateral_wedge_deg": 0.0},

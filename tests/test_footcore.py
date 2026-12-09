@@ -219,3 +219,34 @@ def test_zmap_false_flag_rate_is_calibrated():
     assert z["calibration"]["healthy_trials_flagged"] <= 0.08
     from footcore.insole import shore_a_to_young_mpa
     assert 1.5 < shore_a_to_young_mpa(40) < 1.9          # Gent 1958: Shore A 40 ~ 1.7 MPa
+
+
+def test_outline_bridges_the_arch_notch():
+    """A footprint whose midfoot touches only on the lateral side still gets an insole under the arch."""
+    from footcore.insole import outline_polygon
+    m = np.zeros((64, 32), bool)
+    m[2:20, 8:24] = True          # heel
+    m[20:40, 18:28] = True        # lateral midfoot band only (arch off the plate)
+    m[40:62, 2:30] = True         # forefoot
+    poly = np.array(outline_polygon(m, 260.0, 100.0))
+    medial = poly[: len(poly) // 2]
+    mid = medial[(medial[:, 0] > 90) & (medial[:, 0] < 150)]
+    # the footprint's medial edge in the midfoot is at column 18 (~58 mm); the bridged border lies well inside it,
+    # on the straight line between the heel (column 8) and the forefoot (column 2)
+    assert len(mid) and mid[:, 1].max() < 30
+
+
+def test_arch_fill_lies_on_the_insole(base):
+    """Arch apex inside the outline and most of the arch-fill zone on the insole (CAD and STL clip to the outline)."""
+    from matplotlib.path import Path as MplPath
+    st, _, flat = base
+    s = extract(st)[1]
+    ev = pressure_evidence(s, flat, None, calibrated=False)
+    ins = suggest(st, s, ev, flat)["insole"]
+    path = MplPath(np.array(ins["outline_polygon_mm"]))
+    a = ins["arch_support"]
+    assert path.contains_point(a["apex_mm"])
+    (x0, x1), (y0, y1) = a["zone_mm"]["x"], a["zone_mm"]["y"]
+    X, Y = np.meshgrid(np.linspace(x0, x1, 25), np.linspace(y0, y1, 25))
+    inside = path.contains_points(np.c_[X.ravel(), Y.ravel()])
+    assert inside.mean() > 0.8, inside.mean()

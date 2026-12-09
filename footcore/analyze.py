@@ -149,13 +149,31 @@ def figures(step: ProcessedStep, spec: dict, zmap=None) -> dict:
     hm = np.array(ins["hardness_map_shore_a"]["grid"], float)
     cm = step.mask.reshape(hm.shape[0], L // hm.shape[0], hm.shape[1], W // hm.shape[1]).mean((1, 3))
     hm[cm < 0.15] = np.nan
-    im = ax[k].imshow(hm, origin="lower", cmap="viridis_r", extent=ext, aspect="equal", vmin=10, vmax=55)
+    plug_spec = float(spec.get("spec_version") or 0) >= 3
     poly = np.array(ins["outline_polygon_mm"]) if ins["outline_polygon_mm"] else None
+    if plug_spec and poly is not None and len(poly):
+        # draw the plugs themselves: the outline bridges the arch, so the footprint mask would hide plugs there
+        from matplotlib.collections import PatchCollection
+        from .insole import plug_grid
+        ps = float(ins.get("plug_size_mm") or 10.0)
+        shore = next((float(l["shore_a"]) for l in ins.get("layers", []) if "plug" in l.get("layer", "")), 50.0)
+        plugs = PatchCollection([Rectangle((py, px), ps, ps) for px, py in plug_grid(ins["outline_polygon_mm"])],
+                                cmap="viridis_r", ec="white", lw=0.3)
+        plugs.set_array(np.full(len(plugs.get_paths()), shore)); plugs.set_clim(0, 55)
+        im = ax[k].add_collection(plugs)
+        ax[k].set_xlim(ext[0], ext[1]); ax[k].set_ylim(ext[2], ext[3]); ax[k].set_aspect("equal")
+    else:
+        im = ax[k].imshow(hm, origin="lower", cmap="viridis_r", extent=ext, aspect="equal", vmin=10, vmax=55)
     if poly is not None and len(poly):
         ax[k].plot(np.r_[poly[:, 1], poly[0, 1]], np.r_[poly[:, 0], poly[0, 0]], "k-", lw=1)
     for e in ins["offloading_elements"]:
         (x, y), (sx, sy) = e["center_mm"], e["size_mm"]
-        ax[k].add_patch(Ellipse((y, x), sy, sx, fill=False, ec="red", lw=1.4))
+        if plug_spec and e.get("removed_plugs_mm"):             # removable-plug insole: draw the removed plugs
+            ps = e.get("plug_size_mm", 10.0)
+            for px, py in e["removed_plugs_mm"]:
+                ax[k].add_patch(Rectangle((py, px), ps, ps, fc="red", alpha=0.6, ec="darkred", lw=0.6))
+        else:
+            ax[k].add_patch(Ellipse((y, x), sy, sx, fill=False, ec="red", lw=1.4))
         ax[k].text(y, x, e["id"], color="red", fontsize=8, ha="center", va="center")
     met = ins.get("metatarsal_support") or {}
     if met.get("type") not in (None, "none"):
@@ -167,7 +185,7 @@ def figures(step: ProcessedStep, spec: dict, zmap=None) -> dict:
         if pts:
             pts = sorted(pts, key=lambda p: p[1])
             ax[k].plot([p[1] for p in pts], [p[0] for p in pts], "w:", lw=1)
-    ax[k].set_title("Insole hardness (Shore A)"); fig.colorbar(im, ax=ax[k], fraction=0.046)
+    ax[k].set_title("Plug layer, Shore A (red: removed)" if plug_spec else "Insole hardness (Shore A)"); fig.colorbar(im, ax=ax[k], fraction=0.046)
     for a in ax:
         a.set_xlabel("medial → lateral (mm)")
     ax[0].set_ylabel("heel → toe (mm)")

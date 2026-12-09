@@ -18,7 +18,7 @@ Every design number has a declared source. The spec repeats this list in `parame
 | 3. Refinement | Tang's update rule on the plugs around each site: above the foot's mean pressure → plug out, below → plug in; re-solve until the spread is within 5 % or nothing changes | Tang et al. 2019; FE model in `footcore/fea.py` |
 | 4. Check | Pass = ≥ 25 % lower and < 400 kPa; optimum < 200 kPa | Liu et al. 2025 after Bus et al. |
 | Not from a paper | Pad / bar size and height | CAD template values (labelled) |
-| | Toe allowance 10 mm, outline margin 3 mm, shoe size by Paris point + 15 mm, heel cup 15 mm | footwear-fitting / manufacturing conventions (labelled) |
+| | Toe allowance 10 mm, outline margin 3 mm, medial border straight across the arch, shoe size by Paris point + 15 mm, heel cup 15 mm | footwear-fitting / manufacturing conventions (labelled) |
 | Assumed (cannot be measured on a plate) | Tissue modulus 0.15–1.19 MPa (nominal 0.45); tissue thickness and bone-head radius ± 40 % | Liu et al. 2025 range; sampled, never fitted |
 
 **No finding, no change.** When the analysis finds no hotspot, no overload cluster and no heel-overload pattern, the base prototype (all plugs in place) is the design.
@@ -27,7 +27,7 @@ Every design number has a declared source. The spec repeats this list in `parame
 - Units: **mm**. One spec describes one foot.
 - **x** runs along the foot: 0 is the back of the heel and x increases towards the toes.
 - **y** runs across the foot: 0 is the medial edge of the footprint (big-toe side) and y increases laterally.
-- The footprint is measured barefoot on the pressure plate. The outline already includes a 3 mm margin and a 10 mm toe allowance.
+- The footprint is measured barefoot on the pressure plate. The outline already includes a 3 mm margin and a 10 mm toe allowance. Its medial border runs straight across the arch (convex hull of the medial footprint edge), so the insole and the arch fill cover the arch even where the foot does not touch the plate; the arch-fill zone is limited to the outline.
 - The plug grid is anchored at x = 0, y = 0 in 10 mm steps. A plug belongs to the insole when its centre is inside the outline.
 
 ## Fields
@@ -55,7 +55,7 @@ Every design number has a declared source. The spec repeats this list in `parame
 | `insole.heel_insert` | always `null` (no source) |
 | `insole.posting` | always 0 / 0 (see Bonanno et al. 2012 above) |
 
-`fe_check` per element: `p_before` (measured barefoot peak, kPa), `p_after` (model peak with the insole, nominal tissue), `reduction_pct`, `range_pct` (5th–95th percentile over the sampled tissue cases), `verdict` (`pass (optimum)`, `pass`, `fail`), `share_cases_meeting_target`, `share_cases_worse_than_barefoot`, `n_cases`, `iterations`, `stop` (`fixed point`, `spread within tolerance`, `cycle`), `changed` (did Tang change the Lin et al. start), `start` (the same numbers for the start design). `null` when the FE step is off (`FA_FEA=0`).
+`fe_check` per element: `p_before` (measured barefoot peak, kPa), `p_after` (model peak with the insole, nominal tissue), `reduction_pct`, `range_pct` (5th–95th percentile over the sampled tissue cases), `verdict` (`pass (optimum)`, `pass`, `fail`), `share_cases_meeting_target`, `share_cases_worse_than_barefoot`, `n_cases`, `iterations`, `stop` (`fixed point`, `spread within tolerance`, `cycle`), `changed` (did Tang change the Lin et al. start), `start` (the same numbers for the start design), `warning` (text when some tissue cases end above barefoot, else `null`; seen at hallux and lesser-toe sites, see `docs/FEA.md` section 7). `null` when the FE step is off (`FA_FEA=0`).
 
 ### Other
 | Field | Meaning |

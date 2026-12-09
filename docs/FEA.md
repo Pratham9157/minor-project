@@ -118,7 +118,8 @@ To turn the FE step off, set `FA_FEA=0`. Only the Lin et al. step then runs.
 
 ## 7. What the model says (sweep: MTH1, MTH2–3, medial heel; peaks 300–800 kPa; foot mean 100–200 kPa)
 
-- **No site was made worse than barefoot** in any of the sampled tissue cases (36 sites × 24 cases; also a test).
+- **Metatarsal-head and heel sites were never made worse than barefoot** in any of the sampled tissue cases (36 sites × 24 cases; also a test).
+- **Hallux and lesser-toe sites:** the chosen design is never worse for the nominal tissue, but in 2 of 24 sampled cases the modelled peak ends slightly above barefoot. These are the cases with thin tissue (5–6 mm) under a large bone head (9 mm radius), where keeping every plug in place would have been better. The six real sessions showed the same at all four hallux sites. The share is reported in `fe_check`, and `fe_check.warning` plus a line in the rationale ask for the insole to be checked on the plate before use (tests: `test_toe_sites_never_worse_nominally_but_some_tissue_cases_are`, `test_spec_warns_when_some_tissue_cases_are_worse`).
 - **Typical final designs:** forefoot sites end with the plug under the head removed (ring 0), about −37 % nominal (−26 to −49 % over tissue cases). Heel sites often end with rings 0–1 removed (20 mm radius), about −57 %.
 - **The percentage does not depend on the pressure** (linear model). What changes with the pressure is the verdict, because the 400 kPa cap applies: an 800 kPa forefoot hotspot gets −37 % (≈ 500 kPa) and fails. That is an honest limit of a 6 mm plug layer, not a code fault.
 - **The foot mean decides whether plugs come out.** A 300 kPa forefoot peak on a foot with a 150 kPa mean is not far enough above average for Tang's rule to remove a plug, and the site fails the 25 % target (−21 %). The rationale reports this.

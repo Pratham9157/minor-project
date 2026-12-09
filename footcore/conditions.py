@@ -2,14 +2,14 @@
 
 Layer                                   method                                         insole element it drives
 --------------------------------------  ---------------------------------------------  ---------------------------------
-arch type                               arch index vs healthy percentiles              arch support type / height
-pronation / supination pattern          medial-lateral impulse index vs healthy        rearfoot posting
-hallux valgus severity estimate         ridge regression on hallux contact-area share, footwear advice (toe box);
-                                        trained only inside the hallux valgus cohort   strengthens the metatarsal support
+arch type                               arch index vs healthy percentiles              reported; one 14 mm arch fill
+pronation / supination pattern          medial-lateral impulse index vs healthy        reported only (no posting)
+hallux valgus severity estimate         ridge regression on hallux contact-area share, footwear advice (toe box)
+                                        trained only inside the hallux valgus cohort
 central forefoot transfer pattern       2nd-3rd MTH load share high while hallux /     metatarsal pad or dome / bar
                                         1st MTH share is low (Hofmann et al. 2019)
-heel overload pattern                   heel load share above healthy range            deeper heel cup + soft heel insert
-local anomaly clusters                  pixel-wise z-score against healthy maps,       localised offloading elements
+heel overload pattern                   heel load share above healthy range            plugs removed at the heel
+local anomaly clusters                  pixel-wise z-score against healthy maps,       plugs removed at the site
                                         thresholds calibrated on held-out healthy
                                         people
 
@@ -225,24 +225,25 @@ def summarise(c: dict) -> list[dict]:
     rows = []
     a = c["arch"]
     rows.append({"layer": "Arch type", "finding": f"{a['type']} arch" if a["type"] != "unknown" else "unknown",
-                 "flag": a["type"] in ("high", "flat"), "insole": "arch support type and height"})
+                 "flag": a["type"] in ("high", "flat"),
+                 "insole": "arch type reported for the orthotist; one 14 mm arch fill for every type"})
     r = c["rolling"]
     rows.append({"layer": "Rolling pattern", "finding": r["pattern"], "flag": r["pattern"] not in ("neutral", "unknown"),
-                 "insole": "rearfoot posting"})
+                 "insole": "reported only; no wedge or post"})
     hv = c["hallux_valgus"]
     if hv.get("available"):
         f = f"estimated angle {hv['estimate_deg']:.0f}° ± {hv['plus_minus_deg']:.0f}° ({hv['band']})"
         if hv["likely_ge_30"]:
             f += "; 30° or more is likely"
         rows.append({"layer": "Hallux valgus (screening)", "finding": f, "flag": hv["likely_ge_30"],
-                     "insole": "toe-box advice; supports the metatarsal support"})
+                     "insole": "footwear advice: wide, deep toe box"})
     t = c["transfer"]
     rows.append({"layer": "Forefoot transfer pattern",
                  "finding": f"{t['strength']}: 2nd–3rd heads {t['mth23_share_pct']}% of load" if t["present"] else "not present",
-                 "flag": t["present"], "insole": "metatarsal pad / dome or bar"})
+                 "flag": t["present"], "insole": "metatarsal pad"})
     h = c["heel"]
     rows.append({"layer": "Heel overload", "finding": "present" if h["present"] else "not present", "flag": h["present"],
-                 "insole": "deeper heel cup and soft heel insert"})
+                 "insole": "plugs removed at the more loaded heel region"})
     an = c["anomalies"]
     if an.get("available"):
         over = [x for x in an["clusters"] if x["direction"] == "over"]
@@ -252,9 +253,9 @@ def summarise(c: dict) -> list[dict]:
         parts = [f"overloaded: " + ", ".join(f"{x['label']} (z {x['max_z']})" for x in site)] if site else []
         if mid:
             parts.append("midfoot loaded more than in healthy feet (" + ", ".join(x["label"] for x in mid)
-                         + "): handled by the arch support")
+                         + "): handled by the arch fill")
         if under:
             parts.append("under-loaded: " + ", ".join(x["label"] for x in under))
         rows.append({"layer": "Local anomalies vs healthy maps", "finding": "; ".join(parts) or "none",
-                     "flag": bool(site), "insole": "localised offloading elements (midfoot: arch support)"})
+                     "flag": bool(site), "insole": "plugs removed at the site (midfoot: arch fill)"})
     return rows

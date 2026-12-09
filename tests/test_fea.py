@@ -194,3 +194,36 @@ def test_refined_designs_never_worse_than_barefoot_over_a_sweep():
                 r = fea.refine([{"id": "x", "region": reg, "p_kpa": p, "mean_kpa": m, "removed_rings": list(start)}],
                                35, 50, G, n_draws=8)["x"]
                 assert r["share_cases_worse_than_barefoot"] == 0 and r["p_after"] <= p
+
+
+def test_toe_sites_never_worse_nominally_but_some_tissue_cases_are():
+    """Hallux and lesser toes (8 mm tissue, 8 mm bone radius, +-40 %): the chosen design is never worse than
+    barefoot for the nominal tissue, but with thin tissue under a large bone head a few sampled cases are. That
+    share is reported and stays small; the spec carries a warning for it (next test)."""
+    for reg in ("hallux", "toes_lesser"):
+        for p in (300, 600):
+            for m in (100, 200):
+                r = fea.refine([{"id": "x", "region": reg, "p_kpa": p, "mean_kpa": m, "removed_rings": list(NONE)}],
+                               35, 50, G)["x"]
+                assert r["p_after"] <= p
+                assert r["share_cases_worse_than_barefoot"] <= 0.1
+
+
+def test_spec_warns_when_some_tissue_cases_are_worse(monkeypatch):
+    step, g, ev, flat, norm, models, cond = _args()
+    spec = insole.suggest(step, g, ev, flat, norm, models, cond)
+    els = spec["insole"]["offloading_elements"]
+    assert els and all(e["fe_check"]["warning"] is None for e in els
+                       if e["fe_check"]["share_cases_worse_than_barefoot"] == 0)
+    real = fea.refine
+
+    def two_worse(sites, *a, **k):                       # same result, but 2 of the tissue cases worse than barefoot
+        out = real(sites, *a, **k)
+        for r in out.values():
+            r["share_cases_worse_than_barefoot"] = 2 / r["n_cases"]
+        return out
+    monkeypatch.setattr(fea, "refine", two_worse)
+    spec = insole.suggest(step, g, ev, flat, norm, models, cond)
+    els = spec["insole"]["offloading_elements"]
+    assert els and all("2 of" in e["fe_check"]["warning"] for e in els)
+    assert any("Warning:" in n for n in spec["rationale"])
