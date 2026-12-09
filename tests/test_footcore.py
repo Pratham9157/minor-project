@@ -184,7 +184,8 @@ def test_layers_and_full_insole_spec(base):
     for k in ("length_mm", "outline_polygon_mm", "layers", "arch_support", "metatarsal_support",
               "offloading_elements", "hardness_map_shore_a"):
         assert k in ins
-    assert abs(sum(l["thickness_mm"] for l in ins["layers"]) - ins["total_thickness_mm"]) < 1e-6
+    assert abs(sum(l["thickness_mm"] for l in ins["layers"]) + ins["attachment_layer"]["thickness_mm"]
+               - ins["total_thickness_mm"]) < 1e-6
     for l in ins["layers"]:
         assert l["shore_a_range"][0] <= l["shore_a"] <= l["shore_a_range"][1]
     ar = ins["arch_support"]
@@ -194,7 +195,7 @@ def test_layers_and_full_insole_spec(base):
     for e in ins["offloading_elements"]:
         for k in REQUIRED_EL:
             assert k in e
-        assert e["cutout_depth_mm"] <= 5.0 and e["padding_max_shore_a"] <= 20
+        assert e["type"] == "plug_removal" and e["cutout_depth_mm"] == ins["layers"][1]["thickness_mm"]
     json.dumps(spec)
 
 
@@ -210,7 +211,7 @@ def test_metatarsal_support_sits_behind_the_heads(base):
     head_x = met["center_mm"][0] + met["size_mm"][0] / 2 + met["distal_edge_offset_proximal_to_metatarsal_head_mm"]
     line_x = [p[0] for p in met["metatarsal_head_line_mm"].values() if p]
     assert min(line_x) - 1 <= head_x <= max(line_x) + 1
-    assert 6.0 <= met["apex_offset_proximal_to_metatarsal_head_mm"] <= 10.6
+    assert 6.1 <= met["distal_edge_offset_proximal_to_metatarsal_head_mm"] <= met["apex_offset_proximal_to_metatarsal_head_mm"] <= 10.6
 
 
 def test_zmap_false_flag_rate_is_calibrated():
