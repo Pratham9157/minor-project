@@ -79,7 +79,7 @@ def test_files_are_written(tmp_path):
     assert {"body", "plug_layer", "top"} <= set(res["files"]) and "heel cup walls not modelled" in res["warnings"]
 
 
-def test_old_v2_spec_is_still_read():
+def test_earlier_spec_format_is_still_read():
     spec = _spec()
     old = copy.deepcopy(spec)
     old["insole"]["layers"] = [{"layer": "top cover", "thickness_mm": 3.0}, {"layer": "base", "thickness_mm": 7.0}]
